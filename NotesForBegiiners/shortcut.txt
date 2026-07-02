@@ -1,0 +1,110 @@
+Express (Node)          →      Gin (Go)
+─────────────────────────────────────────
+app = express()         →      r = gin.Default()
+app.get('/notes', fn)   →      r.GET("/notes", fn)
+req, res                →      c *gin.Context
+req.body                →      c.ShouldBindJSON(&req)
+res.json({})            →      c.JSON(200, gin.H{})
+app.listen(3000)        →      r.Run(":3000")
+middleware               →      r.Use(...)
+router.Router()         →      r.Group("/notes")
+
+
+
+
+function createNote(req, res) {
+  const { title, content } = req.body
+  res.json({ title, content })
+}
+func (h *Handler) CreateNote(c *gin.Context) {
+  var req CreateNoteRequest        // declare the shape of incoming JSON
+  c.ShouldBindJSON(&req)           // parse body INTO that shape
+  c.JSON(200, gin.H{"note": req})  // respond
+}
+
+
+
+routes.go   →   handler.go   →   repo.go   →   MongoDB
+(which URL)     (what to do)     (DB talk) 
+
+
+
+// YOUR routes.go
+g.POST("",    h.CreateNote)
+g.GET("",     h.ListNotes)
+g.GET("/:id", h.GetNoteByID)
+g.PUT("/:id", h.UpdateNoteByID)
+g.DELETE("/:id", h.DeleteNoteByID)
+
+// Express equivalent
+router.post('/',    createNote)
+router.get('/',     listNotes)
+router.get('/:id',  getNoteById)
+router.put('/:id',  updateNoteById)
+router.delete('/:id', deleteNoteById)
+
+
+
+
+Layer 2 — handler.go (the controller)
+In Express you'd have a controller file. Same thing here. The handler receives the request, validates it, calls the repo, sends the response.
+gofunc (h *Handler) CreateNote(c *gin.Context) 
+
+That (h *Handler) part confuses beginners. It just means this function belongs to the Handler struct. Think of it like a class method:
+js// Express — just a function
+async function createNote(req, res) { ... }
+
+// Go equivalent in your head
+class Handler {
+  async createNote(c) { ... }  // c = the gin context (req + res combined)
+}
+c *gin.Context is both req and res combined into one object:
+go// Reading from request
+c.Param("id")           // → req.params.id
+c.Query("search")       // → req.query.search
+c.ShouldBindJSON(&req)  // → req.body (but parsed into a struct)
+
+// Sending a response
+c.JSON(200, gin.H{...}) // → res.json({...})
+c.JSON(404, gin.H{...}) // → res.status(404).json({...}) 
+
+
+
+Layer 3 — repo.go (the database layer)
+In Express you might have a db.js or mongoose model. Same idea. The repo only talks to MongoDB — it knows nothing about HTTP.
+gofunc (r *Repo) Create(ctx context.Context, note Note) (Note, error) { ..
+
+Again (r *Repo) just means this belongs to Repo. And notice Go functions can return two things — the result AND an error:
+// Express/Node — one return, errors via try/catch
+async function createNote(data) {
+  try {
+    const note = await db.collection('notes').insertOne(data)
+    return note
+  } catch(err) {
+    throw err
+  }
+}
+
+// Go — always returns (result, error), no exceptions
+func (r *Repo) Create(ctx context.Context, note Note) (Note, error) {
+  _, err := r.coll.InsertOne(ctx, note)
+  if err != nil {
+    return Note{}, err  // empty Note + the error
+  }
+  return note, nil      // the note + nil (nil = no error)
+}
+
+
+
+
+
+type Note struct {
+  ID      primitive.ObjectID `bson:"_id" json:"id"`
+  Title   string             `bson:"title" json:"title"`
+  Pinned  bool               `bson:"pinned" json:"pinned"`
+}
+// Express equivalent — a Mongoose schema
+const noteSchema = new Schema({
+  title:  String,
+  pinned: Boolean,
+})

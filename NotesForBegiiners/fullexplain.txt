@@ -1,0 +1,114 @@
+// This is the "class"
+type Handler struct {
+    repo *Repo   // handler holds a reference to repo
+}
+
+// This creates a new Handler — like a constructor
+func NewHandler(repo *Repo) *Handler {
+    return &Handler{repo: repo}
+}
+
+// This is a METHOD on Handler
+// (h *Handler) means "this function belongs to Handler, access it via h."
+func (h *Handler) CreateNote(c *gin.Context) {
+    // h.repo is available here because it was set in NewHandler
+}  
+
+NewRepo(db)       → creates Repo (holds mongo collection)
+     ↓
+NewHandler(repo)  → creates Handler (holds the Repo)
+     ↓
+h.CreateNote      → this method can reach MongoDB via h.repo.coll
+
+class Handler {
+    constructor(repo) {
+        this.repo = repo  // saved on the instance
+    }
+
+    async createNote(req, res) {
+        // this.repo is accessible here
+        const note = await this.repo.create(req.body)
+        res.json(note)
+    }
+}
+
+const repo = new NoteRepo(db)
+const h = new Handler(repo)
+router.post('/', (req,res) => h.createNote(req,res))
+
+
+
+
+
+
+
+
+Frontend sends:
+POST http://localhost:8080/notes
+Body: { "title": "Buy milk", "content": "2 litres", "pinned": false }
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+main.go
+  router := server.NewRouter(database)
+  router.Run(":8080")                    ← gin is listening
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+server/router.go
+  notes.RegisterRoutes(r, database)      ← passes DB down
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+notes/routes.go
+  repo := NewRepo(db)                    ← repo gets the DB
+  h    := NewHandler(repo)              ← handler gets the repo
+  g.POST("", h.CreateNote)              ← gin registers: POST /notes → h.CreateNote
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+notes/handler.go — CreateNote(c)
+  var req CreateNoteRequest
+  c.ShouldBindJSON(&req)
+  // req is now: { Title:"Buy milk", Content:"2 litres", Pinned:false }
+
+  note := Note{
+      ID:      primitive.NewObjectID(),  // 507f1f77bcf86cd799439011
+      Title:   "Buy milk",
+      Content: "2 litres",
+      Pinned:  false,
+      CreatedAt: 2024-01-15T10:30:00Z,
+      UpdatedAt: 2024-01-15T10:30:00Z,
+  }
+
+  created, err := h.repo.Create(ctx, note)  ← calls repo
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+notes/repo.go — Create(ctx, note)
+  r.coll.InsertOne(opCtx, note)
+  // MongoDB stores: { _id: ObjectId, title: "Buy milk", ... }
+  return note, nil   ← sends Note back up to handler
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+notes/handler.go — back in CreateNote
+  c.JSON(201, gin.H{"note": created})
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Frontend receives:
+HTTP 201
+{
+  "note": {
+    "id": "507f1f77bcf86cd799439011",
+    "title": "Buy milk",
+    "content": "2 litres",
+    "pinned": false,
+    "createdAt": "2024-01-15T10:30:00Z",
+    "updatedAt": "2024-01-15T10:30:00Z"
+  }
+}  
+
+
+
